@@ -1,12 +1,29 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert } from 'react-native';
+import React, { useMemo } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, StatusBar, Animated } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useAuth } from '../context/AuthContext';
 
 const AccountScreen = () => {
   const { user, logout } = useAuth();
 
+  // Animation values
+  const fadeAnim = useMemo(() => new Animated.Value(0), []);
+  const slideAnim = useMemo(() => new Animated.Value(30), []);
 
+  React.useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 600,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 600,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [fadeAnim, slideAnim]);
 
   const handleLogout = async () => {
     console.log('Logout button pressed');
@@ -29,282 +46,431 @@ const AccountScreen = () => {
             } catch (error) {
               console.error('Error during logout:', error);
               Alert.alert('Error', 'Failed to logout. Please try again.');
-    }
+            }
           },
         },
       ]
     );
   };
 
+  const renderMenuItem = (icon: string, title: string, color: string = '#333', onPress?: () => void) => (
+    <TouchableOpacity style={styles.menuItem} onPress={onPress} activeOpacity={0.7}>
+      <View style={[styles.menuIcon, { backgroundColor: color + '15' }]}>
+        <MaterialIcons name={icon} size={22} color={color} />
+      </View>
+      <Text style={styles.menuText}>{title}</Text>
+      <MaterialIcons name="chevron-right" size={20} color="#ccc" />
+    </TouchableOpacity>
+  );
+
   return (
     <View style={styles.container}>
-      {/* Top Bar */}
-      <View style={styles.topBar}>
-        <Text style={styles.topBarTitle}>Account</Text>
-        <TouchableOpacity>
-          <MaterialIcons name="search" size={28} color="#222" />
+      <StatusBar barStyle="dark-content" backgroundColor="#f8f9fa" />
+
+      {/* Header Section */}
+      <Animated.View 
+        style={[
+          styles.header,
+          {
+            opacity: fadeAnim,
+            transform: [{ translateY: slideAnim }],
+          }
+        ]}
+      >
+        <View style={styles.headerContent}>
+          <Text style={styles.headerTitle}>Account</Text>
+          <Text style={styles.headerSubtitle}>Manage your profile and settings</Text>
+        </View>
+        <TouchableOpacity style={styles.searchButton}>
+          <MaterialIcons name="search" size={20} color="#666" />
         </TouchableOpacity>
-      </View>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      </Animated.View>
+
+      <ScrollView 
+        contentContainerStyle={styles.scrollContent} 
+        showsVerticalScrollIndicator={false}
+      >
         {/* Profile Card */}
-        <View style={styles.profileCard}>
-          <View style={styles.avatarWrapper}>
-            <View style={styles.avatar} />
-            <TouchableOpacity style={styles.cameraIcon}>
-              <MaterialIcons name="photo-camera" size={20} color="#222" />
-            </TouchableOpacity>
+        <Animated.View 
+          style={[
+            styles.profileCard,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            }
+          ]}
+        >
+          <View style={styles.avatarSection}>
+            <View style={styles.avatarWrapper}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>
+                  {(user?.name || 'U').charAt(0).toUpperCase()}
+                </Text>
+              </View>
+              <TouchableOpacity style={styles.cameraButton}>
+                <MaterialIcons name="photo-camera" size={16} color="#fff" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.profileInfo}>
+              <Text style={styles.profileName}>{user?.name || 'Your Name'}</Text>
+              <Text style={styles.profileEmail}>{user?.email || 'your@email.com'}</Text>
+              <View style={styles.profileStatus}>
+                <View style={styles.statusDot} />
+                <Text style={styles.statusText}>Active</Text>
+              </View>
+            </View>
           </View>
-          <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>{user?.name || 'Your Name'}</Text>
-            <Text style={styles.profileEmail}>{user?.email || 'your@email.com'}</Text>
-          </View>
-          <TouchableOpacity style={styles.editIcon}>
-            <MaterialIcons name="edit" size={22} color="#222" />
+          <TouchableOpacity style={styles.editButton}>
+            <MaterialIcons name="edit" size={18} color="#219a6f" />
           </TouchableOpacity>
-        </View>
-        {/* Action Rows */}
-        <TouchableOpacity style={styles.row}>
-          <MaterialIcons name="qr-code" size={26} color="#222" style={styles.rowIcon} />
-          <Text style={styles.rowText}>Scan code</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.row}>
-          <MaterialIcons name="diamond" size={26} color="#8e24aa" style={styles.rowIcon} />
-          <Text style={styles.rowText}>Splitwise Pro</Text>
-        </TouchableOpacity>
-        {/* Preferences Section */}
-        <Text style={styles.sectionLabel}>Preferences</Text>
-        <TouchableOpacity style={styles.row}>
-          <MaterialIcons name="mail-outline" size={26} color="#222" style={styles.rowIcon} />
-          <Text style={styles.rowText}>Email settings</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.row}>
-          <MaterialIcons name="notifications-none" size={26} color="#222" style={styles.rowIcon} />
-          <Text style={styles.rowText}>Device and push notification settings</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.row}>
-          <MaterialIcons name="lock-outline" size={26} color="#222" style={styles.rowIcon} />
-          <Text style={styles.rowText}>Passcode</Text>
-        </TouchableOpacity>
-        {/* Feedback Section */}
-        <Text style={styles.sectionLabel}>Feedback</Text>
-        <TouchableOpacity style={styles.row}>
-          <MaterialIcons name="star-border" size={26} color="#222" style={styles.rowIcon} />
-          <Text style={styles.rowText}>Rate Splitwise</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.row}>
-          <MaterialIcons name="support-agent" size={26} color="#222" style={styles.rowIcon} />
-          <Text style={styles.rowText}>Contact Splitwise support</Text>
-        </TouchableOpacity>
-        {/* Log out */}
-        <TouchableOpacity style={styles.logoutRow} onPress={handleLogout}>
-          <MaterialIcons name="logout" size={26} color="#219a6f" style={styles.rowIcon} />
-          <Text style={styles.logoutText}>Log out</Text>
-        </TouchableOpacity>
+        </Animated.View>
+
+        {/* Quick Actions */}
+        <Animated.View 
+          style={[
+            styles.section,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            }
+          ]}
+        >
+          <Text style={styles.sectionTitle}>Quick Actions</Text>
+          {renderMenuItem('qr-code', 'Scan QR Code', '#3b5b75')}
+          {renderMenuItem('diamond', 'SplitWays Pro', '#8e24aa')}
+          {renderMenuItem('share', 'Share App', '#219a6f')}
+        </Animated.View>
+
+        {/* Preferences */}
+        <Animated.View 
+          style={[
+            styles.section,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            }
+          ]}
+        >
+          <Text style={styles.sectionTitle}>Preferences</Text>
+          {renderMenuItem('mail-outline', 'Email Settings', '#666')}
+          {renderMenuItem('notifications-none', 'Push Notifications', '#666')}
+          {renderMenuItem('lock-outline', 'Security & Privacy', '#666')}
+          {renderMenuItem('language', 'Language', '#666')}
+          {renderMenuItem('brightness-6', 'Appearance', '#666')}
+        </Animated.View>
+
+        {/* Support */}
+        <Animated.View 
+          style={[
+            styles.section,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            }
+          ]}
+        >
+          <Text style={styles.sectionTitle}>Support</Text>
+          {renderMenuItem('star-border', 'Rate SplitWays', '#f9a825')}
+          {renderMenuItem('support-agent', 'Contact Support', '#666')}
+          {renderMenuItem('help-outline', 'Help Center', '#666')}
+          {renderMenuItem('bug-report', 'Report a Bug', '#666')}
+        </Animated.View>
+
+        {/* Logout Button */}
+        <Animated.View 
+          style={[
+            styles.logoutSection,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            }
+          ]}
+        >
+          <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} activeOpacity={0.8}>
+            <MaterialIcons name="logout" size={20} color="#fff" />
+            <Text style={styles.logoutText}>Log Out</Text>
+          </TouchableOpacity>
+        </Animated.View>
+
         {/* Footer */}
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Made with ✨ in Providence, RI, USA{"\n"}Copyright © 2025 Splitwise, Inc.{"\n"}P.S. <Text style={styles.bunnies}>Bunnies!</Text></Text>
-          <Text style={styles.privacy}>Privacy Policy</Text>
-          <Text style={styles.version}>v24.7.1/780</Text>
-          {/* Geometric pattern and bunny image placeholder */}
-          <View style={styles.patternRow}>
-            {["#219a6f", "#e67c2f", "#003049", "#6c3483", "#16a085", "#219a6f", "#e67c2f", "#003049", "#6c3483", "#16a085"].map((color, i) => (
-              <View key={i} style={[styles.triangle, { left: i * 40, borderBottomColor: color }]} />
+        <Animated.View 
+          style={[
+            styles.footer,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            }
+          ]}
+        >
+          <Text style={styles.footerText}>
+            Made with <Text style={styles.heart}>❤️</Text> in Providence, RI, USA
+          </Text>
+          <Text style={styles.copyright}>Copyright © 2025 SplitWays, Inc.</Text>
+          <TouchableOpacity>
+            <Text style={styles.privacyLink}>Privacy Policy</Text>
+          </TouchableOpacity>
+          <Text style={styles.version}>v1.0.0</Text>
+          
+          {/* Decorative Pattern */}
+          <View style={styles.patternContainer}>
+            {['#219a6f', '#e67c2f', '#3b5b75', '#8e24aa', '#16a085'].map((color, i) => (
+              <View 
+                key={i} 
+                style={[
+                  styles.patternDot, 
+                  { 
+                    backgroundColor: color,
+                    left: i * 8,
+                    animationDelay: `${i * 0.1}s`
+                  }
+                ]} 
+              />
             ))}
-            {/* Bunny image placeholder */}
-            <View style={styles.bunnyPlaceholder} />
           </View>
-        </View>
+        </Animated.View>
       </ScrollView>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  topBar: {
+  container: { 
+    flex: 1, 
+    backgroundColor: '#f8f9fa' 
+  },
+  header: {
+    backgroundColor: '#fff',
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderRadius: 16,
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 18,
-    paddingBottom: 10,
-    paddingHorizontal: 16,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  topBarTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#219a6f',
-    letterSpacing: 0.2,
-  },
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 18,
-    padding: 22,
-    marginHorizontal: 18,
-    marginTop: 24,
-    marginBottom: 18,
-    elevation: 8,
+    elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.1,
     shadowRadius: 8,
   },
-  sectionTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#222',
-    marginTop: 18,
-    marginLeft: 24,
-    marginBottom: 8,
+  headerContent: {
+    flex: 1,
   },
-  profileRow: {
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#333',
+    marginBottom: 4,
+  },
+  headerSubtitle: {
+    fontSize: 14,
+    color: '#666',
+  },
+  searchButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#f5f5f5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 40,
+  },
+  profileCard: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    marginHorizontal: 24,
-    marginBottom: 18,
+    justifyContent: 'space-between',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+  },
+  avatarSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
   },
   avatarWrapper: {
     position: 'relative',
     marginRight: 16,
   },
   avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#17635a',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#219a6f',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  cameraIcon: {
+  avatarText: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  cameraButton: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    backgroundColor: '#fff',
+    bottom: -2,
+    right: -2,
+    backgroundColor: '#219a6f',
     borderRadius: 12,
-    padding: 2,
-    borderWidth: 1,
-    borderColor: '#bbb',
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
   },
   profileInfo: {
     flex: 1,
   },
   profileName: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#222',
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 2,
   },
   profileEmail: {
-    fontSize: 15,
-    color: '#757575',
-    marginTop: 2,
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 4,
   },
-  editIcon: {
-    marginLeft: 8,
-    padding: 6,
-  },
-  row: {
+  profileStatus: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 24,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f2f2f2',
+  },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#4caf50',
+    marginRight: 6,
+  },
+  statusText: {
+    fontSize: 12,
+    color: '#4caf50',
+    fontWeight: '500',
+  },
+  editButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#f0f9f6',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  section: {
     backgroundColor: '#fff',
+    borderRadius: 16,
+    paddingVertical: 8,
+    marginBottom: 16,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
   },
-  rowIcon: {
-    marginRight: 18,
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginHorizontal: 20,
+    marginVertical: 12,
   },
-  rowText: {
-    fontSize: 17,
-    color: '#222',
-    fontWeight: '400',
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f5f5f5',
+  },
+  menuIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 16,
+  },
+  menuText: {
+    fontSize: 16,
+    color: '#333',
+    fontWeight: '500',
     flex: 1,
   },
-  sectionLabel: {
-    marginTop: 28,
-    marginLeft: 24,
-    marginBottom: 8,
-    color: '#757575',
-    fontWeight: 'bold',
-    fontSize: 15,
+  logoutSection: {
+    marginTop: 8,
+    marginBottom: 20,
   },
-  logoutRow: {
+  logoutButton: {
+    backgroundColor: '#e53935',
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 24,
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 32,
-    marginBottom: 16,
-    paddingHorizontal: 24,
+    justifyContent: 'center',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
   },
   logoutText: {
-    color: '#219a6f',
-    fontSize: 19,
-    fontWeight: 'bold',
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
     marginLeft: 8,
   },
   footer: {
     alignItems: 'center',
-    marginTop: 32,
-    marginBottom: 16,
+    paddingVertical: 20,
   },
   footerText: {
-    color: '#888',
+    color: '#666',
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 8,
   },
-  bunnies: {
-    color: '#219a6f',
-    fontWeight: 'bold',
+  heart: {
+    color: '#e53935',
   },
-  privacy: {
-    color: '#219a6f',
-    fontWeight: 'bold',
-    fontSize: 15,
-    marginBottom: 4,
-  },
-  version: {
-    color: '#888',
-    fontSize: 13,
+  copyright: {
+    color: '#999',
+    fontSize: 12,
     marginBottom: 8,
   },
-  patternRow: {
-    position: 'relative',
+  privacyLink: {
+    color: '#219a6f',
+    fontSize: 14,
+    fontWeight: '500',
+    marginBottom: 8,
+  },
+  version: {
+    color: '#999',
+    fontSize: 12,
+    marginBottom: 16,
+  },
+  patternContainer: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    height: 40,
-    width: '100%',
-    justifyContent: 'flex-start',
-    marginTop: 12,
+    alignItems: 'center',
+    height: 20,
+    position: 'relative',
   },
-  triangle: {
+  patternDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     position: 'absolute',
-    bottom: 0,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 20,
-    borderRightWidth: 20,
-    borderBottomWidth: 40,
-    borderStyle: 'solid',
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderBottomColor: '#219a6f',
-  },
-  bunnyPlaceholder: {
-    position: 'absolute',
-    right: 10,
-    bottom: 0,
-    width: 40,
-    height: 40,
-    backgroundColor: '#eee',
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: '#bbb',
-    zIndex: 2,
-  },
-  scrollContent: {
-    paddingBottom: 40,
   },
 });
 

@@ -1,6 +1,6 @@
 // API Configuration
 export const API_CONFIG = {
-  baseURL: 'http://localhost:3000/api', // Change this to your actual API base URL
+  baseURL: 'http://192.168.11.221:5000/api', // Change this to your actual API base URL
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',

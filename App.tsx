@@ -38,6 +38,7 @@ const MainApp = () => {
         const userData = await AsyncStorage.getItem('userData');
         if (userData) {
           const user = JSON.parse(userData);
+          console.log('Loaded user data:', user);
           setCurrentUser(user);
         }
       } catch (error) {
@@ -67,7 +68,7 @@ const MainApp = () => {
       case 'Groups':
         return <GroupsScreen />;
       case 'Friends':
-        return <FriendsScreen userId={currentUser?.id || ''} />;
+        return <FriendsScreen userId={currentUser?.id || currentUser?._id || ''} />;
       case 'Activity':
         return <ActivityScreen />;
       case 'Account':

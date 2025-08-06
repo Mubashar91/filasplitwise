@@ -66,51 +66,10 @@ const GroupDetailsScreen: React.FC<GroupDetailsScreenProps> = ({ group, onBack: 
   const [lastRefreshTime, setLastRefreshTime] = useState<Date>(new Date());
   const [appState, setAppState] = useState(AppState.currentState);
 
-  // Helper functions for data extraction
-  const extractMembers = (membersRes: PromiseSettledResult<any>) => {
-    if (membersRes.status === 'fulfilled') {
-      const membersData = membersRes.value.data;
-      if (membersData.data && Array.isArray(membersData.data)) {
-        return membersData.data;
-      } else if (membersData.members && Array.isArray(membersData.members)) {
-        return membersData.members;
-      } else if (Array.isArray(membersData)) {
-        return membersData;
-      }
-    }
-    return [];
-  };
-
-  const extractBalances = (balancesRes: PromiseSettledResult<any>) => {
-    if (balancesRes.status === 'fulfilled') {
-      const balancesData = balancesRes.value.data;
-      if (balancesData.data && Array.isArray(balancesData.data)) {
-        return balancesData.data;
-      } else if (Array.isArray(balancesData)) {
-        return balancesData;
-      }
-    }
-    return [];
-  };
-
-  const extractTransactions = (transactionsRes: PromiseSettledResult<any>) => {
-    if (transactionsRes.status === 'fulfilled') {
-      const transactionsData = transactionsRes.value;
-      if (transactionsData.data && transactionsData.data.data && Array.isArray(transactionsData.data.data)) {
-        return transactionsData.data.data;
-      } else if (transactionsData.data && Array.isArray(transactionsData.data)) {
-        return transactionsData.data;
-      } else if (Array.isArray(transactionsData)) {
-        return transactionsData;
-      }
-    }
-    return [];
-  };
-
   // Helper function to fetch user details
   const fetchUserDetails = async (userId: string): Promise<{ name: string; email: string }> => {
     try {
-              const response = await userAPI.getUser(userId);
+      const response = await userAPI.getUser(userId);
       if (response.data && response.data.success) {
         return {
           name: response.data.data.name || 'Unknown',
@@ -122,54 +81,6 @@ const GroupDetailsScreen: React.FC<GroupDetailsScreenProps> = ({ group, onBack: 
     }
     return { name: 'Unknown', email: '' };
   };
-
-  // Delete member from group
-  const deleteMember = useCallback(async (memberId: string, memberName: string) => {
-    Alert.alert(
-      'Remove Member',
-      `Are you sure you want to remove "${memberName}" from this group?`,
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              console.log('🗑️ Removing member:', memberId, 'from group:', group._id);
-              
-              // Call API to remove member
-              const response = await groupAPI.removeMemberFromGroup(group._id, memberId);
-              
-              if (response.data && response.data.success) {
-                console.log('✅ Member removed successfully');
-                
-                // Refresh the data to show updated member list
-                await fetchData();
-                
-                Alert.alert(
-                  'Success',
-                  `${memberName} has been removed from the group.`,
-                  [{ text: 'OK' }]
-                );
-              } else {
-                throw new Error('Failed to remove member');
-              }
-            } catch (error) {
-              console.error('❌ Error removing member:', error);
-              Alert.alert(
-                'Error',
-                'Failed to remove member. Please try again.',
-                [{ text: 'OK' }]
-              );
-            }
-          },
-        },
-      ]
-    );
-  }, [group._id, fetchData]);
 
   // Main data fetching function
   const fetchData = useCallback(async () => {
@@ -316,30 +227,97 @@ const GroupDetailsScreen: React.FC<GroupDetailsScreenProps> = ({ group, onBack: 
           
           // The API response is wrapped in axios response object
           // Real data is in transactionsData.data.data
+          let rawTransactions: any[] = [];
+          
           if (transactionsData.data && transactionsData.data.data && Array.isArray(transactionsData.data.data)) {
-            setTransactions(transactionsData.data.data);
-            console.log('✅ Group expenses loaded from data.data.data:', transactionsData.data.data.length, 'transactions');
-            console.log('🔍 First transaction sample:', transactionsData.data.data[0]);
+            rawTransactions = transactionsData.data.data;
+            console.log('✅ Group expenses loaded from data.data.data:', rawTransactions.length, 'transactions');
+            console.log('🔍 First transaction sample:', rawTransactions[0]);
           } else if (transactionsData.data && Array.isArray(transactionsData.data)) {
-            setTransactions(transactionsData.data);
-            console.log('✅ Group expenses loaded from data.data:', transactionsData.data.length, 'transactions');
-            console.log('🔍 First transaction sample:', transactionsData.data[0]);
+            rawTransactions = transactionsData.data;
+            console.log('✅ Group expenses loaded from data.data:', rawTransactions.length, 'transactions');
+            console.log('🔍 First transaction sample:', rawTransactions[0]);
           } else if (Array.isArray(transactionsData)) {
-            setTransactions(transactionsData);
-            console.log('✅ Group expenses loaded from direct array:', transactionsData.length, 'transactions');
-            console.log('🔍 First transaction sample:', transactionsData[0]);
-          } else if (transactionsData.expenses && Array.isArray(transactionsData.expenses)) {
-            // Try alternative response structure
-            setTransactions(transactionsData.expenses);
-            console.log('✅ Group expenses loaded from expenses array:', transactionsData.expenses.length, 'transactions');
-            console.log('🔍 First transaction sample:', transactionsData.expenses[0]);
+            rawTransactions = transactionsData;
+            console.log('✅ Group expenses loaded from direct array:', rawTransactions.length, 'transactions');
+            console.log('🔍 First transaction sample:', rawTransactions[0]);
           } else {
             console.log('❌ No valid group expense data found:', transactionsData);
             console.log('🔍 Data type:', typeof transactionsData);
             console.log('🔍 Data keys:', Object.keys(transactionsData || {}));
-            // Set empty array but log what we have
             setTransactions([]);
+            return;
           }
+
+          // Enrich transaction data with user details if needed
+          const enrichedTransactions = await Promise.all(
+            rawTransactions.map(async (transaction) => {
+              let enrichedTransaction = { ...transaction };
+              
+                             // If paidBy doesn't have name, try to get from members list only
+               if (transaction.paidBy && (!transaction.paidBy.name || transaction.paidBy.name === 'Unknown')) {
+                 const paidById = transaction.paidBy._id || transaction.paidBy.id || transaction.paidBy;
+                 if (paidById && typeof paidById === 'string') {
+                   // Try to find in members list
+                   const member = members.find(m => m.id === paidById || m._id === paidById);
+                   if (member) {
+                     enrichedTransaction.paidBy = {
+                       _id: paidById,
+                       name: member.name || member.userName || member.email || 'Unknown',
+                       email: member.email || ''
+                     };
+                   }
+                   // No API fallback - just use what we have
+                 }
+               }
+              
+                             // Enrich splits with user details if needed
+               if (transaction.splits && Array.isArray(transaction.splits)) {
+                 enrichedTransaction.splits = await Promise.all(
+                   transaction.splits.map(async (split) => {
+                     let enrichedSplit = { ...split };
+                     
+                                           // Handle different split data structures - use members list only
+                      if (typeof split.userId === 'string') {
+                        // If userId is just a string ID, try to get from members list
+                        const member = members.find(m => m.id === split.userId || m._id === split.userId);
+                        if (member) {
+                          enrichedSplit.userId = {
+                            _id: split.userId,
+                            name: member.name || member.userName || member.email || 'Unknown',
+                            email: member.email || ''
+                          };
+                        }
+                        // No API fallback - just use what we have
+                      } else if (split.userId && typeof split.userId === 'object') {
+                        // If userId is an object but missing name, try to get from members list
+                        if (!split.userId.name || split.userId.name === 'Unknown') {
+                          const userId = split.userId._id || split.userId.id;
+                          if (userId && typeof userId === 'string') {
+                            const member = members.find(m => m.id === userId || m._id === userId);
+                            if (member) {
+                              enrichedSplit.userId = {
+                                _id: userId,
+                                name: member.name || member.userName || member.email || 'Unknown',
+                                email: member.email || ''
+                              };
+                            }
+                            // No API fallback - just use what we have
+                          }
+                        }
+                      }
+                     
+                     return enrichedSplit;
+                   })
+                 );
+               }
+              
+              return enrichedTransaction;
+            })
+          );
+          
+          setTransactions(enrichedTransactions);
+          console.log('✅ Enriched transactions set:', enrichedTransactions.length, 'transactions');
         } else {
           console.log('❌ Failed to fetch group expenses:', transactionsRes.reason);
           console.log('🔍 Error details:', transactionsRes.reason?.response?.data);
@@ -355,7 +333,55 @@ const GroupDetailsScreen: React.FC<GroupDetailsScreenProps> = ({ group, onBack: 
       } finally {
         setLoading(false);
       }
-    }, [group._id]);
+    }, [group._id, group.members]);
+
+  // Delete member from group
+  const deleteMember = useCallback(async (memberId: string, memberName: string) => {
+    Alert.alert(
+      'Remove Member',
+      `Are you sure you want to remove "${memberName}" from this group?`,
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              console.log('🗑️ Removing member:', memberId, 'from group:', group._id);
+              
+              // Call API to remove member
+              const response = await groupAPI.removeMemberFromGroup(group._id, memberId);
+              
+              if (response.data && response.data.success) {
+                console.log('✅ Member removed successfully');
+                
+                // Refresh the data to show updated member list
+                await fetchData();
+                
+                Alert.alert(
+                  'Success',
+                  `${memberName} has been removed from the group.`,
+                  [{ text: 'OK' }]
+                );
+              } else {
+                throw new Error('Failed to remove member');
+              }
+            } catch (error) {
+              console.error('❌ Error removing member:', error);
+              Alert.alert(
+                'Error',
+                'Failed to remove member. Please try again.',
+                [{ text: 'OK' }]
+              );
+            }
+          },
+        },
+      ]
+    );
+  }, [group._id, fetchData]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -429,16 +455,15 @@ const GroupDetailsScreen: React.FC<GroupDetailsScreenProps> = ({ group, onBack: 
           setLastRefreshTime(new Date());
         }
       }
-      setAppState(nextAppState);
+      setAppState(nextAppState as any);
     };
 
     const subscription = AppState.addEventListener('change', handleAppStateChange);
     return () => subscription?.remove();
   }, [appState, lastRefreshTime, fetchData, loading, refreshing]);
 
-  // Get user's balance
-  const userBalance = balances.find(b => b.userId === userId || b.id === userId);
-  const userBalanceAmount = userBalance ? userBalance.balance : 0;
+  // Get user's balance (commented out as not currently used)
+  // const userBalance = balances.find(b => b.userId === userId || b.id === userId);
 
   if (loading) {
     return (
@@ -850,11 +875,33 @@ const GroupDetailsScreen: React.FC<GroupDetailsScreenProps> = ({ group, onBack: 
                     <Text style={{ fontSize: 14, color: '#555', marginBottom: 4, fontWeight: '500' }}>
                       Split Details:
                     </Text>
+
                     {transaction.splits.map((split, idx) => {
-                      // Handle both data structures: userId as object or userId as string with name/email directly
-                      const splitUserId = typeof split.userId === 'string' ? split.userId : split.userId?._id;
-                      const splitUserName = split.name || split.userId?.name || 'Unknown';
-                      const isPayer = splitUserId === transaction.paidBy?._id;
+                      // Handle different data structures for userId
+                      let splitUserId: string;
+                      let splitUserName: string;
+                      
+                      if (typeof split.userId === 'string') {
+                        splitUserId = split.userId;
+                        splitUserName = 'Unknown'; // Will be enriched later
+                      } else if (split.userId && typeof split.userId === 'object') {
+                        splitUserId = split.userId._id || split.userId.id || '';
+                        splitUserName = split.userId.name || split.userId.userName || 'Unknown';
+                      } else {
+                        splitUserId = '';
+                        splitUserName = 'Unknown';
+                      }
+                      
+                      // Try to find user name from members list first (faster than API call)
+                      if (splitUserName === 'Unknown' && splitUserId) {
+                        const member = members.find(m => m.id === splitUserId || m._id === splitUserId);
+                        if (member) {
+                          splitUserName = member.name || member.userName || member.email || 'Unknown';
+                        }
+
+                      }
+                      
+                      const isPayer = splitUserId === transaction.paidBy?._id || splitUserId === transaction.paidBy?.id;
                       const amount = split.amount || 0;
                       
                       // Calculate the correct amount to display

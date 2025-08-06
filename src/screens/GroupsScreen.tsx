@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, ActivityIndicator, Image } from 'react-native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { View, Text, StyleSheet, ScrollView, StatusBar, TouchableOpacity, ActivityIndicator, Image, Animated } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getUserGroups, deleteGroup } from '../../Api/api/group';
@@ -15,7 +15,6 @@ interface Group {
   name: string;
   type: string;
   image?: string;
-  userId: string;
   members: any[];
   createdBy?: string;
 }
@@ -30,6 +29,8 @@ const GroupsScreen = () => {
   const [selectedGroup, setSelectedGroup] = useState<Group | null>(null);
   const [groupBalances, setGroupBalances] = useState<{ [groupId: string]: number }>({});
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
+  const fadeAnim = useMemo(() => new Animated.Value(0), []);
+  const slideAnim = useMemo(() => new Animated.Value(50), []);
 
   const fetchUserAndGroups = async () => {
     console.log('Fetching groups from backend...');
@@ -37,22 +38,23 @@ const GroupsScreen = () => {
       // Get the current user's ID from AsyncStorage
       const userData = await AsyncStorage.getItem('userData');
       if (!userData) {
+        console.log('No user data found in AsyncStorage');
         setLoading(false);
         return;
       }
 
       const user = JSON.parse(userData);
       const currentUserId = user.id || user._id;
+      console.log('Current user ID:', currentUserId);
       setUserId(currentUserId);
 
       if (currentUserId) {
         const result = await getUserGroups(currentUserId);
+        console.log('getUserGroups result:', result);
         if (result.success) {
-          // Filter groups to show only those created by the current user
-          const userGroups = result.data.filter((group: Group) => 
-            group.userId === currentUserId || 
-            (group.createdBy && group.createdBy === currentUserId)
-          );
+          // Use all groups returned from backend (no additional filtering needed)
+          const userGroups = result.data;
+          console.log('Setting groups:', userGroups);
           setGroups(userGroups);
           console.log('Groups state updated:', userGroups);
 
@@ -147,6 +149,24 @@ const GroupsScreen = () => {
       }
     }, [userId])
   );
+
+  // Animation effect when groups data loads
+  useEffect(() => {
+    if (!loading) {
+      Animated.parallel([
+        Animated.timing(fadeAnim, {
+          toValue: 1,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+  }, [loading, fadeAnim, slideAnim]);
 
   const handleGroupCreated = async (newGroup: Group) => {
     setShowCreateGroupForm(false);
@@ -250,76 +270,143 @@ const GroupsScreen = () => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      
-   
+      <StatusBar barStyle="dark-content" backgroundColor="#f8f9fa" />
 
-      {/* Overall Balance Row */}
-      <View style={styles.balanceRow}>
-        <Text style={styles.overallText}>Your Groups</Text>
-      </View>
+      {/* Header Section */}
+      <Animated.View 
+        style={[
+          styles.balanceRow,
+          {
+            opacity: fadeAnim,
+            transform: [{ translateY: slideAnim }],
+          }
+        ]}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={styles.overallText}>
+            Your Groups
+          </Text>
+          <Text style={{ fontSize: 14, color: '#666', marginTop: 2 }}>
+            {groups.length} {groups.length === 1 ? 'group' : 'groups'} • Manage expenses together
+          </Text>
+        </View>
+      </Animated.View>
 
       {/* Groups List */}
       <ScrollView style={styles.list} showsVerticalScrollIndicator={false}>
         {groups.length === 0 ? (
-          <Text style={styles.noGroupsText}>No groups yet. Start a new group!</Text>
+          <Animated.View 
+            style={[
+              styles.emptyState,
+              {
+                opacity: fadeAnim,
+                transform: [{ translateY: slideAnim }],
+              }
+            ]}
+          >
+            <MaterialIcons name="group-outline" size={64} color="#ccc" style={{ marginBottom: 16 }} />
+            <Text style={styles.noGroupsText}>No groups yet</Text>
+            <Text style={{ fontSize: 14, color: '#999', textAlign: 'center', marginTop: 8 }}>
+              Create a group to start splitting expenses with friends
+            </Text>
+          </Animated.View>
         ) : (
           groups.map((group) => {
             const balance = groupBalances[group._id] || 0;
             console.log(`Group ${group.name} (${group._id}) balance:`, balance);
             return (
-              <View key={group._id} style={styles.groupItem}>
-                <TouchableOpacity style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }} onPress={() => setSelectedGroup(group)} activeOpacity={0.7}>
-                  <View style={styles.groupIcon}>
-                    {group.image ? (
-                      <Image source={{ uri: group.image }} style={styles.groupImage} />
+              <Animated.View
+                key={group._id}
+                style={{
+                  opacity: fadeAnim,
+                  transform: [{ translateY: slideAnim }],
+                }}
+              >
+                <View style={styles.groupItem}>
+                  <TouchableOpacity 
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }} 
+                    onPress={() => setSelectedGroup(group)} 
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.groupIcon}>
+                      {group.image ? (
+                        <Image source={{ uri: group.image }} style={styles.groupImage} />
+                      ) : (
+                        <MaterialIcons 
+                          name={
+                            group.type === 'Trip' ? 'flight' : 
+                            group.type === 'Home' ? 'home' : 
+                            group.type === 'Couple' ? 'favorite-border' : 
+                            'view-list'
+                          } 
+                          size={28} 
+                          color="#fff" 
+                        />
+                      )}
+                    </View>
+                    <View style={styles.groupInfo}>
+                      <Text style={styles.groupName}>{group.name}</Text>
+                      <Text style={styles.groupType}>{group.type}</Text>
+                      <Text style={styles.membersCount}>
+                        {group.members?.length || 0} {group.members?.length === 1 ? 'member' : 'members'}
+                      </Text>
+                    </View>
+                    <View style={styles.balanceContainer}>
+                      <Text style={[
+                        styles.balanceText,
+                        { 
+                          color: balance > 0 ? '#219a6f' : 
+                                balance < 0 ? '#e53935' : '#888'
+                        }
+                      ]}>
+                        {balance > 0 ? 'You are owed' : 
+                         balance < 0 ? 'You owe' : 'Settled'}
+                      </Text>
+                      <Text style={[
+                        styles.balanceAmount,
+                        { 
+                          color: balance > 0 ? '#219a6f' : 
+                                balance < 0 ? '#e53935' : '#888'
+                        }
+                      ]}>
+                        ${Math.abs(balance).toFixed(2)}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.deleteBtn}
+                    onPress={() => handleDeleteGroup(group._id)}
+                    disabled={deletingGroupId === group._id}
+                    activeOpacity={0.7}
+                  >
+                    {deletingGroupId === group._id ? (
+                      <ActivityIndicator size="small" color="#e53935" />
                     ) : (
-                      <MaterialIcons 
-                        name={
-                          group.type === 'Trip' ? 'flight' : 
-                          group.type === 'Home' ? 'home' : 
-                          group.type === 'Couple' ? 'favorite-border' : 
-                          'view-list'
-                        } 
-                        size={36} 
-                        color="#fff" 
-                      />
+                      <MaterialIcons name="delete-outline" size={22} color="#e53935" />
                     )}
-                  </View>
-                  <View style={styles.groupInfo}>
-                    <Text style={styles.groupName}>{group.name}</Text>
-                    <Text style={styles.groupType}>{group.type}</Text>
-                  </View>
-                  <View style={{ minWidth: 80, alignItems: 'flex-end' }}>
-                    <Text style={{
-                      fontWeight: 'bold',
-                      color: balance > 0 ? '#219a6f' : balance < 0 ? '#e53935' : '#888',
-                      fontSize: 14,
-                    }}>
-                      {balance > 0 ? `owed ${balance.toFixed(2)}` : balance < 0 ? `owes ${Math.abs(balance).toFixed(2)}` : 'settled'}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.deleteBtn}
-                  onPress={() => handleDeleteGroup(group._id)}
-                  disabled={deletingGroupId === group._id}
-                >
-                  <Text style={styles.deleteBtnText}>{deletingGroupId === group._id ? 'Deleting...' : 'Delete'}</Text>
-                </TouchableOpacity>
-              </View>
+                  </TouchableOpacity>
+                </View>
+              </Animated.View>
             );
           })
         )}
 
         {/* Add Group Button */}
-        <TouchableOpacity 
-          style={styles.addButton} 
-          onPress={() => setShowCreateGroupForm(true)}
+        <Animated.View
+          style={{
+            opacity: fadeAnim,
+            transform: [{ translateY: slideAnim }],
+          }}
         >
-          <MaterialIcons name="group-add" size={22} color="#219a6f" style={{ marginRight: 8 }} />
-          <Text style={styles.addButtonText}>Create new group</Text>
-        </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.addButton} 
+            onPress={() => setShowCreateGroupForm(true)}
+            activeOpacity={0.8}
+          >
+            <MaterialIcons name="group-add" size={22} color="#fff" style={{ marginRight: 8 }} />
+            <Text style={styles.addButtonText}>Create new group</Text>
+          </TouchableOpacity>
+        </Animated.View>
       </ScrollView>
     </View>
   );
@@ -330,11 +417,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: '#f8f9fa',
   },
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: '#f8f9fa',
   },
   topBar: {
     flexDirection: 'row',
@@ -353,39 +440,58 @@ const styles = StyleSheet.create({
   balanceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 10,
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
+    paddingVertical: 20,
     backgroundColor: '#fff',
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderRadius: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
   },
   overallText: {
     fontSize: 18,
-    color: '#222',
-    fontWeight: '400',
+    color: '#333',
+    fontWeight: '600',
   },
   list: {
     flex: 1,
-    backgroundColor: '#fff',
+    paddingTop: 16,
+    paddingHorizontal: 16,
+  },
+  emptyState: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 60,
   },
   noGroupsText: {
+    fontSize: 18,
+    color: '#666',
+    fontWeight: '500',
     textAlign: 'center',
-    color: '#8E8E93',
-    marginTop: 24,
-    fontSize: 16,
   },
   groupItem: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F2F2F7',
+    backgroundColor: '#fff',
+    marginBottom: 12,
+    borderRadius: 16,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
   },
   groupIcon: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: '#3b5b75',
     justifyContent: 'center',
     alignItems: 'center',
@@ -398,44 +504,67 @@ const styles = StyleSheet.create({
   },
   groupInfo: {
     flex: 1,
+    marginRight: 12,
   },
   groupName: {
-    fontSize: 16,
-    color: '#222',
-    fontWeight: '500',
+    fontSize: 17,
+    color: '#333',
+    fontWeight: '600',
+    marginBottom: 2,
   },
   groupType: {
     fontSize: 14,
-    color: '#8E8E93',
-    marginTop: 2,
+    color: '#666',
+    marginBottom: 2,
   },
-  membersText: {
+  membersCount: {
     fontSize: 13,
     color: '#219a6f',
-    marginTop: 4,
+    fontWeight: '500',
+  },
+  balanceContainer: {
+    flexDirection: 'column',
+    alignItems: 'flex-end',
+    minWidth: 80,
+  },
+  balanceText: {
+    fontSize: 13,
+    marginBottom: 2,
+  },
+  balanceAmount: {
+    fontSize: 16,
+    fontWeight: '700',
   },
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#219a6f',
-    borderRadius: 8,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    marginHorizontal: 32,
-    marginTop: 16,
-    marginBottom: 20,
+    backgroundColor: '#219a6f',
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    margin: 20,
     justifyContent: 'center',
-    backgroundColor: '#fff',
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
   },
   addButtonText: {
-    color: '#219a6f',
+    color: '#fff',
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: '600',
   },
   deleteBtn: {
+    padding: 10,
     marginLeft: 8,
-    alignSelf: 'center',
+    backgroundColor: '#ffebee',
+    borderRadius: 12,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   deleteBtnText: {
     color: '#e74c3c',
