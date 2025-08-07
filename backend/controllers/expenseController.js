@@ -275,19 +275,19 @@ exports.getExpensesByGroup = async (req, res) => {
           if (expense.splitType === 'custom' && split.actualPaid !== undefined) {
             // For custom split, use the actual amounts paid
             const actualPaid = split.actualPaid;
-            const netContribution = actualPaid - split.amount;
+            const netContribution = parseFloat((actualPaid - split.amount).toFixed(2));
             balances[splitUserId] += netContribution;
             console.log(`  Custom split: ${splitUserId} paid ${actualPaid} but owes ${split.amount}, net contribution: +${netContribution}, balance now: ${balances[splitUserId]}`);
           } else if (splitUserId === paidById) {
             console.log(`  This is the payer - calculating net contribution`);
             // This person paid the expense, so their net contribution is: amount they paid - amount they owe
-            const netContribution = expense.amount - split.amount;
+            const netContribution = parseFloat((expense.amount - split.amount).toFixed(2));
             balances[splitUserId] += netContribution;
             console.log(`  ${splitUserId} paid ${expense.amount} but owes ${split.amount}, net contribution: +${netContribution}, balance now: ${balances[splitUserId]}`);
           } else {
             console.log(`  This is not the payer - subtracting owed amount`);
             // This person didn't pay, so they owe their share (negative balance)
-            balances[splitUserId] -= split.amount;
+            balances[splitUserId] -= parseFloat(split.amount.toFixed(2));
             console.log(`  ${splitUserId} owes ${split.amount}, balance now: ${balances[splitUserId]}`);
           }
         }
@@ -431,7 +431,7 @@ exports.getFriendExpensesAndBalance = async (req, res) => {
         if (expense.splitType === 'custom' && userSplit && userSplit.actualPaid !== undefined) {
           // For custom split, use the actual amounts paid
           const actualPaid = userSplit.actualPaid;
-          const netContribution = actualPaid - userShare;
+          const netContribution = parseFloat((actualPaid - userShare).toFixed(2));
           netBalance += netContribution;
           console.log(`  Custom split: User paid ${actualPaid} but owes ${userShare}, net contribution: +${netContribution}, new netBalance = ${netBalance}`);
           console.log(`  UserSplit details:`, userSplit);
@@ -439,21 +439,21 @@ exports.getFriendExpensesAndBalance = async (req, res) => {
           // Custom split but no actualPaid field - fallback to old logic
           console.log(`  Custom split but no actualPaid field found. UserSplit:`, userSplit);
           if (expense.paidBy.toString() === userId) {
-            const netContribution = expense.amount - userShare;
+            const netContribution = parseFloat((expense.amount - userShare).toFixed(2));
             netBalance += netContribution;
             console.log(`  Fallback: User paid ${expense.amount} but owes ${userShare}, net contribution: +${netContribution}, new netBalance = ${netBalance}`);
           } else {
-            netBalance -= userShare;
+            netBalance -= parseFloat(userShare.toFixed(2));
             console.log(`  Fallback: Friend paid, user owes ${userShare}, new netBalance = ${netBalance}`);
           }
         } else if (expense.paidBy.toString() === userId) {
           // User paid the full amount, so their net contribution is: amount they paid - amount they owe
-          const netContribution = expense.amount - userShare;
+          const netContribution = parseFloat((expense.amount - userShare).toFixed(2));
           netBalance += netContribution;
           console.log(`  User paid ${expense.amount} but owes ${userShare}, net contribution: +${netContribution}, new netBalance = ${netBalance}`);
         } else {
           // Friend paid the full amount, so user owes their share
-          netBalance -= userShare;
+          netBalance -= parseFloat(userShare.toFixed(2));
           console.log(`  Friend paid, user owes ${userShare}, new netBalance = ${netBalance}`);
         }
       }
@@ -555,17 +555,17 @@ exports.getGroupBalances = async (req, res) => {
         if (expense.splitType === 'custom' && split.actualPaid !== undefined) {
           // For custom split, use the actual amounts paid
           const actualPaid = split.actualPaid;
-          const netContribution = actualPaid - split.amount;
+          const netContribution = parseFloat((actualPaid - split.amount).toFixed(2));
           balances[splitUserId] += netContribution;
           console.log(`  Custom split: ${splitUserId} paid ${actualPaid} but owes ${split.amount}, net contribution: +${netContribution}, balance now: ${balances[splitUserId]}`);
         } else if (splitUserId === paidById) {
           // This person paid the expense, so their net contribution is: amount they paid - amount they owe
-          const netContribution = expense.amount - split.amount;
+          const netContribution = parseFloat((expense.amount - split.amount).toFixed(2));
           balances[splitUserId] += netContribution;
           console.log(`  ${splitUserId} paid ${expense.amount} but owes ${split.amount}, net contribution: +${netContribution}, balance now: ${balances[splitUserId]}`);
         } else {
           // This person didn't pay, so they owe their share (negative balance)
-          balances[splitUserId] -= split.amount;
+          balances[splitUserId] -= parseFloat(split.amount.toFixed(2));
           console.log(`  ${splitUserId} owes ${split.amount}, balance now: ${balances[splitUserId]}`);
         }
       }
