@@ -200,6 +200,220 @@ exports.createExpense = async (req, res) => {
   }
 };
 
+// Update Expense
+exports.updateExpense = async (req, res) => {
+  try {
+    const { expenseId } = req.params;
+    const { description, amount, paidBy, splitType, participants } = req.body;
+
+    console.log('Updating expense:', { expenseId, description, amount, paidBy, splitType });
+
+    // Find the existing expense
+    const existingExpense = await Expense.findById(expenseId);
+    if (!existingExpense) {
+      return res.status(404).json({ 
+        success: false, 
+        message: 'Expense not found' 
+      });
+    }
+
+    // Validate required fields
+    if (!amount || !description || !paidBy) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Missing required fields: amount, description, paidBy' 
+      });
+    }
+
+    // Validate amount is positive
+    if (amount <= 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Amount must be greater than 0' 
+      });
+    }
+
+    // Validate paidBy exists
+    const User = require('../models/User');
+    const Friend = require('../models/Friend');
+    const userExists = await User.findById(paidBy);
+    const friendExists = await Friend.findById(paidBy);
+    if (!userExists && !friendExists) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payer does not exist' 
+      });
+    }
+
+    let finalParticipants = [];
+    let finalSplits = [];
+
+    // Handle splits based on expense type
+    if (existingExpense.groupId) {
+      // GROUP EXPENSE
+      const Group = require('../models/Group');
+      const group = await Group.findById(existingExpense.groupId);
+      if (!group) {
+        return res.status(404).json({ 
+          success: false, 
+          message: 'Group not found' 
+        });
+      }
+
+      if (participants && Array.isArray(participants)) {
+        finalParticipants = participants.map(p => p.id);
+        
+        if (splitType === 'equally') {
+          finalSplits = participants.map(p => ({
+            userId: p.id,
+            amount: p.amount
+          }));
+        } else {
+          finalSplits = participants.map(p => ({
+            userId: p.id,
+            amount: p.amount,
+            actualPaid: p.actualPaid !== undefined ? p.actualPaid : p.amount
+          }));
+        }
+      } else {
+        // Preserve original splits if no participants provided
+        finalSplits = existingExpense.splits.map(split => {
+          // Scale the amounts proportionally to the new total
+          const scaleFactor = amount / existingExpense.amount;
+          return {
+            userId: split.userId,
+            amount: parseFloat((split.amount * scaleFactor).toFixed(2)),
+            actualPaid: split.actualPaid ? parseFloat((split.actualPaid * scaleFactor).toFixed(2)) : undefined
+          };
+        });
+        
+        finalParticipants = existingExpense.participants || [];
+      }
+    } else if (existingExpense.friendId) {
+      // FRIEND EXPENSE
+      const Friend = require('../models/Friend');
+      const friend = await Friend.findById(existingExpense.friendId);
+      if (!friend) {
+        return res.status(404).json({ 
+          success: false, 
+          message: 'Friend not found' 
+        });
+      }
+
+      if (participants && Array.isArray(participants)) {
+        finalParticipants = participants.map(p => p.id);
+        
+        if (splitType === 'custom') {
+          const equalShare = amount / 2;
+          finalSplits = participants.map(p => ({
+            userId: p.id,
+            amount: equalShare,
+            actualPaid: p.actualPaid !== undefined ? p.actualPaid : p.amount
+          }));
+        } else {
+          finalSplits = participants.map(p => ({
+            userId: p.id,
+            amount: p.amount
+          }));
+        }
+      } else {
+        // Preserve original splits if no participants provided
+        finalSplits = existingExpense.splits.map(split => {
+          // Scale the amounts proportionally to the new total
+          const scaleFactor = amount / existingExpense.amount;
+          return {
+            userId: split.userId,
+            amount: parseFloat((split.amount * scaleFactor).toFixed(2)),
+            actualPaid: split.actualPaid ? parseFloat((split.actualPaid * scaleFactor).toFixed(2)) : undefined
+          };
+        });
+        
+        finalParticipants = existingExpense.participants || [];
+      }
+    }
+
+    // Update the expense
+    const updatedExpense = await Expense.findByIdAndUpdate(
+      expenseId,
+      {
+        description,
+        amount: parseFloat(amount),
+        paidBy,
+        splitType: splitType || existingExpense.splitType || 'equally',
+        splits: finalSplits,
+        participants: finalParticipants
+      },
+      { new: true }
+    );
+
+    // Create activity log
+    await Activity.create({
+      userId: paidBy,
+      type: 'expense',
+      action: 'updated',
+      refId: expenseId,
+      description: `Updated expense: ${description} - $${amount}`
+    });
+
+    res.status(200).json({ 
+      success: true, 
+      message: 'Expense updated successfully', 
+      data: updatedExpense 
+    });
+
+  } catch (error) {
+    console.error('Error updating expense:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Internal server error', 
+      error: error.message 
+    });
+  }
+};
+
+// Delete Expense
+exports.deleteExpense = async (req, res) => {
+  try {
+    const { expenseId } = req.params;
+
+    console.log('Deleting expense:', expenseId);
+
+    // Find the expense to get details for activity log
+    const expense = await Expense.findById(expenseId);
+    if (!expense) {
+      return res.status(404).json({ 
+        success: false, 
+        message: 'Expense not found' 
+      });
+    }
+
+    // Delete the expense
+    await Expense.findByIdAndDelete(expenseId);
+
+    // Create activity log
+    await Activity.create({
+      userId: expense.paidBy,
+      type: 'expense',
+      action: 'deleted',
+      refId: expenseId,
+      description: `Deleted expense: ${expense.description} - $${expense.amount}`
+    });
+
+    res.status(200).json({ 
+      success: true, 
+      message: 'Expense deleted successfully' 
+    });
+
+  } catch (error) {
+    console.error('Error deleting expense:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Internal server error', 
+      error: error.message 
+    });
+  }
+};
+
 // Get All Expenses by Group with Balance Calculation
 exports.getExpensesByGroup = async (req, res) => {
   try {
