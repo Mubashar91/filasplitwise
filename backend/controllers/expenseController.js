@@ -12,30 +12,29 @@ exports.createExpense = async (req, res) => {
 
     // Validate required fields
     if (!amount || !description || !paidBy || (!groupId && !friendId)) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Missing required fields: amount, description, paidBy, and either groupId or friendId' 
+      return res.status(400).json({
+        success: false,
+        message: 'Missing required fields: amount, description, paidBy, and either groupId or friendId'
       });
     }
 
-    // Validate amount is positive
     if (amount <= 0) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Amount must be greater than 0' 
+      return res.status(400).json({
+        success: false,
+        message: 'Amount must be greater than 0'
       });
     }
 
-    // Validate paidBy exists
+    // Validate payer exists
     const User = require('../models/User');
     const Friend = require('../models/Friend');
     const userExists = await User.findById(paidBy);
     const friendExists = await Friend.findById(paidBy);
     if (!userExists && !friendExists) {
-        return res.status(400).json({
-          success: false,
-        message: 'Payer does not exist' 
-        });
+      return res.status(400).json({
+        success: false,
+        message: 'Payer does not exist'
+      });
     }
 
     let finalParticipants = [];
@@ -45,45 +44,43 @@ exports.createExpense = async (req, res) => {
     // FRIEND EXPENSE SECTION
     // ========================================
     if (friendId) {
-      // FRIEND EXPENSE: Use frontend's split logic
-      const Friend = require('../models/Friend');
       const friend = await Friend.findById(friendId);
       if (!friend) {
-        return res.status(404).json({ 
-          success: false, 
-          message: 'Friend not found' 
+        return res.status(404).json({
+          success: false,
+          message: 'Friend not found'
         });
       }
 
       console.log('Friend expense - received participants:', participants);
       console.log('Friend expense - splitType:', splitType);
-      console.log('Friend expense - full request body:', req.body);
 
       if (participants && Array.isArray(participants)) {
-        // Use frontend's participants and create splits from them
         finalParticipants = participants.map(p => p.id);
-        
+
         if (splitType === 'custom') {
-          // For custom split, the frontend sends the actual amounts paid
-          // We need to calculate the equal share for balance calculation
-          const equalShare = amount / 2;
-          finalSplits = participants.map(p => ({
-            userId: p.id,
-            amount: equalShare, // What each person owes (equal share)
-            actualPaid: p.actualPaid !== undefined ? p.actualPaid : p.amount // What each person actually paid (from frontend)
-          }));
-          console.log('Friend expense - custom split with actual amounts:', finalSplits);
-          console.log('Frontend participants received:', participants);
+          finalSplits = participants.map(p => {
+            const owed = parseFloat(p.amount) || 0; // fair share owed
+            const paid = p.actualPaid !== undefined ? parseFloat(p.actualPaid) : owed; // actual paid
+            return {
+              userId: p.id,
+              amount: owed,
+              actualPaid: paid
+            };
+          });
+
+          const totalOwed = finalSplits.reduce((sum, s) => sum + s.amount, 0);
+          const totalPaid = finalSplits.reduce((sum, s) => sum + s.actualPaid, 0);
+          console.log('Friend custom split - total owed:', totalOwed, 'total paid:', totalPaid);
+
         } else {
-          // For equal split, use the amounts as provided
           finalSplits = participants.map(p => ({
             userId: p.id,
-            amount: p.amount
+            amount: parseFloat(p.amount) || 0
           }));
-          console.log('Friend expense - using frontend splits:', finalSplits);
         }
+
       } else {
-        // Fallback to equal split if no participants provided
         const sharePerPerson = parseFloat((amount / 2).toFixed(2));
         const remainder = parseFloat((amount - (sharePerPerson * 2)).toFixed(2));
 
@@ -92,74 +89,75 @@ exports.createExpense = async (req, res) => {
           { userId: paidBy, amount: sharePerPerson + remainder },
           { userId: friendId, amount: sharePerPerson }
         ];
-        console.log('Friend expense - using fallback splits:', finalSplits);
       }
 
     // ========================================
     // GROUP EXPENSE SECTION
     // ========================================
     } else if (groupId) {
-      // GROUP EXPENSE: Use frontend's split logic
+      const Group = require('../models/Group');
       const group = await Group.findById(groupId).populate('members');
       if (!group) {
-        return res.status(404).json({ 
-          success: false, 
-          message: 'Group not found' 
+        return res.status(404).json({
+          success: false,
+          message: 'Group not found'
         });
       }
 
       if (group.members.length === 0) {
-        return res.status(400).json({ 
-          success: false, 
-          message: 'Group has no members' 
+        return res.status(400).json({
+          success: false,
+          message: 'Group has no members'
         });
       }
 
       if (participants && Array.isArray(participants)) {
-        // Use frontend's participants and create splits from them
         finalParticipants = participants.map(p => p.id);
-        
+
         if (splitType === 'equally') {
-          // Use the frontend's calculated amounts for equal split
           finalSplits = participants.map(p => ({
             userId: p.id,
-            amount: p.amount
+            amount: parseFloat(p.amount) || 0
           }));
-          
+
           console.log('Using frontend equal split amounts:', finalSplits);
+
         } else {
-          // For custom split, use the amounts provided by frontend
-          finalSplits = participants.map(p => ({
-            userId: p.id,
-            amount: p.amount,
-            actualPaid: p.actualPaid !== undefined ? p.actualPaid : p.amount // What each person actually paid
-          }));
-          
-          // Log the frontend splits for debugging
-          const totalSplits = finalSplits.reduce((sum, split) => sum + split.amount, 0);
-          console.log('Frontend splits total:', totalSplits, 'Expense amount:', amount);
-          console.log('Group custom split with actual amounts:', finalSplits);
+          // Fixed custom split logic
+          finalSplits = participants.map(p => {
+            const owed = parseFloat(p.amount) || 0; // fair share owed
+            const paid = p.actualPaid !== undefined ? parseFloat(p.actualPaid) : owed; // actual paid
+            return {
+              userId: p.id,
+              amount: owed,
+              actualPaid: paid
+            };
+          });
+
+          const totalOwed = finalSplits.reduce((sum, s) => sum + s.amount, 0);
+          const totalPaid = finalSplits.reduce((sum, s) => sum + s.actualPaid, 0);
+          console.log('Group custom split - total owed:', totalOwed, 'total paid:', totalPaid);
+          console.log('Group custom split with owed/paid amounts:', finalSplits);
         }
+
       } else {
-        // Fallback to equal split if no participants provided
         const memberCount = group.members.length;
         const sharePerPerson = parseFloat((amount / memberCount).toFixed(2));
         const remainder = parseFloat((amount - (sharePerPerson * memberCount)).toFixed(2));
 
-        // Create equal splits for all members including the payer
         finalSplits = group.members.map((member, index) => ({
           userId: member._id,
           amount: index === 0 ? sharePerPerson + remainder : sharePerPerson
         }));
-        
-        // Set participants to all members
+
         finalParticipants = group.members.map(member => member._id);
-        
-        console.log('Fallback equal split for group expense (including payer):', finalSplits);
       }
     }
 
-    // Create the expense
+    // Save expense
+    const Expense = require('../models/Expense');
+    const Activity = require('../models/Activity');
+
     const expense = new Expense({
       description,
       amount: parseFloat(amount),
@@ -172,10 +170,8 @@ exports.createExpense = async (req, res) => {
     });
 
     await expense.save();
-    
     console.log('Expense saved with splits:', expense.splits);
 
-    // Create activity log
     await Activity.create({
       userId: paidBy,
       type: 'expense',
@@ -184,21 +180,22 @@ exports.createExpense = async (req, res) => {
       description: `Added expense: ${description} - $${amount}`
     });
 
-    res.status(201).json({ 
-      success: true, 
-      message: 'Expense created successfully', 
-      data: expense 
+    res.status(201).json({
+      success: true,
+      message: 'Expense created successfully',
+      data: expense
     });
 
   } catch (error) {
     console.error('Error creating expense:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Internal server error', 
-      error: error.message 
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+      error: error.message
     });
   }
 };
+
 
 // Update Expense
 exports.updateExpense = async (req, res) => {
@@ -740,75 +737,66 @@ exports.getGroupBalances = async (req, res) => {
   try {
     const { groupId } = req.params;
 
+    const Expense = require('../models/Expense');
+    const User = require('../models/User');
+    const Friend = require('../models/Friend');
+
     // Get all expenses for the group
     const expenses = await Expense.find({ groupId });
 
     if (expenses.length === 0) {
-      return res.status(200).json({ 
-        success: true, 
+      return res.status(200).json({
+        success: true,
         data: [],
-        totalSpent: 0 
+        totalSpent: 0
       });
     }
 
     // Get all unique user IDs
     const allUserIds = [...new Set(
       expenses.flatMap(exp => [
-        exp.paidBy.toString(), 
+        exp.paidBy.toString(),
         ...exp.splits.map(s => s.userId.toString())
       ])
     )];
 
     // Get user details
-    const users = await require('../models/User').find({ _id: { $in: allUserIds } });
-    const friends = await require('../models/Friend').find({ _id: { $in: allUserIds } });
+    const users = await User.find({ _id: { $in: allUserIds } });
+    const friends = await Friend.find({ _id: { $in: allUserIds } });
 
-    // Calculate balances
+    // Initialize balances
     const balances = {};
     allUserIds.forEach(id => { balances[id] = 0; });
 
     for (const expense of expenses) {
-      console.log(`\nProcessing expense ${expense._id}:`);
-      console.log(`  Amount: ${expense.amount}`);
-      console.log(`  Paid by: ${expense.paidBy}`);
+      console.log(`\nProcessing expense ${expense._id}: ${expense.description}`);
+      console.log(`  Split type: ${expense.splitType}`);
       console.log(`  Splits:`, expense.splits);
-      
-      // Process all expenses for balance calculation, regardless of split type
-      console.log(`  Processing expense with split type: ${expense.splitType}`);
-      // We no longer skip any expenses in balance calculation
-      
-      // Calculate net balance for each person (for all split types)
+
       for (const split of expense.splits) {
-        const splitUserId = split.userId.toString();
-        const paidById = expense.paidBy.toString();
-        
-        if (splitUserId === paidById) {
-          // This person paid the expense, so their net contribution is: amount they paid - amount they owe
-          const netContribution = parseFloat((expense.amount - split.amount).toFixed(2));
-          balances[splitUserId] += netContribution;
-          console.log(`  ${splitUserId} paid ${expense.amount} but owes ${split.amount}, net contribution: +${netContribution}, balance now: ${balances[splitUserId]}`);
-        } else {
-          // This person didn't pay, so they owe their share (negative balance)
-          balances[splitUserId] -= parseFloat(split.amount.toFixed(2));
-          console.log(`  ${splitUserId} owes ${split.amount}, balance now: ${balances[splitUserId]}`);
-        }
+        const userId = split.userId.toString();
+
+        // Use actualPaid if available, else fallback
+        const paid = split.actualPaid !== undefined ? parseFloat(split.actualPaid) : (userId === expense.paidBy.toString() ? parseFloat(expense.amount) : 0);
+        const owed = parseFloat(split.amount) || 0;
+
+        // Net change: what they paid minus what they owed
+        const netChange = parseFloat((paid - owed).toFixed(2));
+        balances[userId] += netChange;
+
+        console.log(`  ${userId}: paid ${paid}, owed ${owed}, net change ${netChange}, balance now: ${balances[userId]}`);
       }
-      
-      console.log(`  Final balances after this expense:`, balances);
     }
 
     // Format result with names and status
     const result = allUserIds.map(id => {
       const user = users.find(u => u._id.toString() === id);
       const friend = friends.find(f => f._id.toString() === id);
-      
+
       const balance = parseFloat(balances[id].toFixed(2));
       let status = 'settled';
-      if (balance > 0) {
-        status = 'owed'; // This person is owed money
-      } else if (balance < 0) {
-        status = 'owes'; // This person owes money
-      }
+      if (balance > 0) status = 'owed';
+      else if (balance < 0) status = 'owes';
 
       return {
         userId: id,
@@ -821,21 +809,22 @@ exports.getGroupBalances = async (req, res) => {
 
     const totalSpent = expenses.reduce((sum, exp) => sum + exp.amount, 0);
 
-    res.status(200).json({ 
-      success: true, 
+    res.status(200).json({
+      success: true,
       data: result,
       totalSpent: parseFloat(totalSpent.toFixed(2))
     });
 
   } catch (error) {
     console.error('Error calculating group balances:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Error calculating balances', 
-      error: error.message 
+    res.status(500).json({
+      success: false,
+      message: 'Error calculating balances',
+      error: error.message
     });
   }
 };
++
 
 // Get All Expenses for a User (both groups and friends)
 exports.getUserExpenses = async (req, res) => {
