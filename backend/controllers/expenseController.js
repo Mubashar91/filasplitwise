@@ -261,21 +261,35 @@ exports.updateExpense = async (req, res) => {
       }
 
       if (participants && Array.isArray(participants)) {
+        console.log('Using provided participants:', participants);
         finalParticipants = participants.map(p => p.id);
         
         if (splitType === 'equally') {
-          finalSplits = participants.map(p => ({
+          // For equal splits, calculate equal shares
+          const memberCount = participants.length;
+          const equalShare = parseFloat((amount / memberCount).toFixed(2));
+          // Handle rounding errors by adjusting the last member's share
+          const totalShares = equalShare * (memberCount - 1);
+          const lastMemberShare = parseFloat((amount - totalShares).toFixed(2));
+          
+          finalSplits = participants.map((p, index) => ({
             userId: p.id,
-            amount: p.amount
+            amount: index === participants.length - 1 ? lastMemberShare : equalShare
           }));
+          
+          console.log('Created equal splits:', finalSplits);
         } else {
+          // For custom splits, use the provided amounts
           finalSplits = participants.map(p => ({
             userId: p.id,
-            amount: p.amount,
-            actualPaid: p.actualPaid !== undefined ? p.actualPaid : p.amount
+            amount: parseFloat(p.amount) || 0,
+            actualPaid: p.actualPaid !== undefined ? parseFloat(p.actualPaid) : 0
           }));
+          
+          console.log('Created custom splits:', finalSplits);
         }
       } else {
+        console.log('No participants provided, preserving original splits');
         // Preserve original splits if no participants provided
         finalSplits = existingExpense.splits.map(split => {
           // Scale the amounts proportionally to the new total
@@ -301,22 +315,35 @@ exports.updateExpense = async (req, res) => {
       }
 
       if (participants && Array.isArray(participants)) {
+        console.log('Using provided participants for friend expense:', participants);
         finalParticipants = participants.map(p => p.id);
         
-        if (splitType === 'custom') {
-          const equalShare = amount / 2;
+        if (splitType === 'equally') {
+          // For equal splits between friends (typically just 2 people)
+          const memberCount = participants.length;
+          const equalShare = parseFloat((amount / memberCount).toFixed(2));
+          // Handle rounding errors by adjusting the second person's share
+          const totalShares = equalShare * (memberCount - 1);
+          const lastMemberShare = parseFloat((amount - totalShares).toFixed(2));
+          
+          finalSplits = participants.map((p, index) => ({
+            userId: p.id,
+            amount: index === participants.length - 1 ? lastMemberShare : equalShare
+          }));
+          
+          console.log('Created equal splits for friend expense:', finalSplits);
+        } else if (splitType === 'custom') {
+          // For custom splits, use the provided amounts
           finalSplits = participants.map(p => ({
             userId: p.id,
-            amount: equalShare,
-            actualPaid: p.actualPaid !== undefined ? p.actualPaid : p.amount
+            amount: parseFloat(p.amount) || 0,
+            actualPaid: p.actualPaid !== undefined ? parseFloat(p.actualPaid) : 0
           }));
-        } else {
-          finalSplits = participants.map(p => ({
-            userId: p.id,
-            amount: p.amount
-          }));
+          
+          console.log('Created custom splits for friend expense:', finalSplits);
         }
       } else {
+        console.log('No participants provided for friend expense, preserving original splits');
         // Preserve original splits if no participants provided
         finalSplits = existingExpense.splits.map(split => {
           // Scale the amounts proportionally to the new total
@@ -332,6 +359,16 @@ exports.updateExpense = async (req, res) => {
       }
     }
 
+    // Log the final data before update
+    console.log('Final update data:', {
+      description,
+      amount: parseFloat(amount),
+      paidBy,
+      splitType: splitType || existingExpense.splitType || 'equally',
+      splits: finalSplits,
+      participants: finalParticipants
+    });
+    
     // Update the expense
     const updatedExpense = await Expense.findByIdAndUpdate(
       expenseId,
@@ -345,6 +382,9 @@ exports.updateExpense = async (req, res) => {
       },
       { new: true }
     );
+    
+    // Verify the update was successful
+    console.log('Updated expense:', updatedExpense);
 
     // Create activity log
     await Activity.create({
@@ -602,7 +642,7 @@ exports.getFriendExpensesAndBalance = async (req, res) => {
       });
     }
 
-    // Get user details
+    // Get user and friend details
     const User = require('../models/User');
     const Friend = require('../models/Friend');
     const user = await User.findById(userId);
@@ -629,50 +669,28 @@ exports.getFriendExpensesAndBalance = async (req, res) => {
 
     for (const expense of expenses) {
       // Find the user's split in this expense
-      const userSplit = expense.splits.find(split => split.userId.toString() === userId);
-      const userShare = userSplit ? userSplit.amount : 0;
+      const userSplit = expense.splits.find(split => 
+        split.userId && split.userId.toString() === userId
+      );
       
-      console.log(`Expense ${expense._id}: amount=${expense.amount}, paidBy=${expense.paidBy}, userShare=${userShare}`);
-      console.log(`All splits for this expense:`, expense.splits);
-      console.log(`User ID: ${userId}, PaidBy: ${expense.paidBy.toString()}, Match: ${expense.paidBy.toString() === userId}`);
+      // Skip if user has no split in this expense
+      if (!userSplit) continue;
       
-            // For equally split expenses, no balance impact (everyone owes 0)
-      if (expense.splitType === 'equally') {
-        console.log('  Equally split - no balance impact (everyone owes 0)');
-        // No change to netBalance for equally split expenses
-      } else {
-        // Calculate balance based on who paid and who owes their share
-        if (expense.splitType === 'custom' && userSplit && userSplit.actualPaid !== undefined) {
-          // For custom split, use the actual amounts paid
-          const actualPaid = userSplit.actualPaid;
-          const netContribution = parseFloat((actualPaid - userShare).toFixed(2));
-          netBalance += netContribution;
-          console.log(`  Custom split: User paid ${actualPaid} but owes ${userShare}, net contribution: +${netContribution}, new netBalance = ${netBalance}`);
-          console.log(`  UserSplit details:`, userSplit);
-        } else if (expense.splitType === 'custom') {
-          // Custom split but no actualPaid field - fallback to old logic
-          console.log(`  Custom split but no actualPaid field found. UserSplit:`, userSplit);
-          if (expense.paidBy.toString() === userId) {
-            const netContribution = parseFloat((expense.amount - userShare).toFixed(2));
-            netBalance += netContribution;
-            console.log(`  Fallback: User paid ${expense.amount} but owes ${userShare}, net contribution: +${netContribution}, new netBalance = ${netBalance}`);
-          } else {
-            netBalance -= parseFloat(userShare.toFixed(2));
-            console.log(`  Fallback: Friend paid, user owes ${userShare}, new netBalance = ${netBalance}`);
-          }
-        } else if (expense.paidBy.toString() === userId) {
-          // User paid the full amount, so their net contribution is: amount they paid - amount they owe
-          const netContribution = parseFloat((expense.amount - userShare).toFixed(2));
-          netBalance += netContribution;
-          console.log(`  User paid ${expense.amount} but owes ${userShare}, net contribution: +${netContribution}, new netBalance = ${netBalance}`);
-        } else {
-          // Friend paid the full amount, so user owes their share
-          netBalance -= parseFloat(userShare.toFixed(2));
-          console.log(`  Friend paid, user owes ${userShare}, new netBalance = ${netBalance}`);
-        }
-      }
+      const userShare = userSplit.amount || 0;
+      const userPaid = userSplit.actualPaid !== undefined ? 
+        userSplit.actualPaid : 
+        (expense.paidBy.toString() === userId ? expense.amount : 0);
 
-      // Format expense with names
+      // Calculate net contribution for this expense
+      // net = amount user paid - amount user owes
+      const netContribution = parseFloat((userPaid - userShare).toFixed(2));
+      netBalance += netContribution;
+
+      console.log(`Expense ${expense._id}:`);
+      console.log(`  User paid: $${userPaid}, owes: $${userShare}, net: $${netContribution}`);
+      console.log(`  Running balance: $${netBalance}`);
+
+      // Format expense with names for response
       const paidByUser = expense.paidBy.toString() === userId ? user : (friend || friendUser);
       const otherUser = expense.paidBy.toString() === userId ? (friend || friendUser) : user;
 
@@ -685,16 +703,17 @@ exports.getFriendExpensesAndBalance = async (req, res) => {
           name: paidByUser ? paidByUser.name : 'Unknown',
           email: paidByUser ? paidByUser.email : ''
         },
-        sharePerPerson: parseFloat((expense.amount / 2).toFixed(2)), // For display purposes
-        createdAt: expense.createdAt
+        sharePerPerson: userShare,
+        createdAt: expense.createdAt,
+        splitType: expense.splitType
       });
     }
 
     // Determine status
     let status = 'settled';
-    if (netBalance > 0) {
+    if (netBalance > 0.01) {  // Using a small epsilon to account for floating point errors
       status = 'owed'; // User is owed money
-    } else if (netBalance < 0) {
+    } else if (netBalance < -0.01) {
       status = 'owes'; // User owes money
     }
 
@@ -754,25 +773,16 @@ exports.getGroupBalances = async (req, res) => {
       console.log(`  Paid by: ${expense.paidBy}`);
       console.log(`  Splits:`, expense.splits);
       
-      // Skip balance calculation for equal split expenses only
-      if (expense.splitType === 'equally') {
-        console.log('  Equal split expense - NO BALANCE CALCULATION');
-        console.log('  Skipping this expense completely for balance calculation.');
-        continue;
-      }
+      // Process all expenses for balance calculation, regardless of split type
+      console.log(`  Processing expense with split type: ${expense.splitType}`);
+      // We no longer skip any expenses in balance calculation
       
-      // Calculate net balance for each person (for custom splits only)
+      // Calculate net balance for each person (for all split types)
       for (const split of expense.splits) {
         const splitUserId = split.userId.toString();
         const paidById = expense.paidBy.toString();
         
-        if (expense.splitType === 'custom' && split.actualPaid !== undefined) {
-          // For custom split, use the actual amounts paid
-          const actualPaid = split.actualPaid;
-          const netContribution = parseFloat((actualPaid - split.amount).toFixed(2));
-          balances[splitUserId] += netContribution;
-          console.log(`  Custom split: ${splitUserId} paid ${actualPaid} but owes ${split.amount}, net contribution: +${netContribution}, balance now: ${balances[splitUserId]}`);
-        } else if (splitUserId === paidById) {
+        if (splitUserId === paidById) {
           // This person paid the expense, so their net contribution is: amount they paid - amount they owe
           const netContribution = parseFloat((expense.amount - split.amount).toFixed(2));
           balances[splitUserId] += netContribution;
