@@ -799,6 +799,12 @@ exports.getGroupBalances = async (req, res) => {
       console.log(`  Split type: ${expense.splitType}`);
       console.log(`  Splits:`, expense.splits);
 
+      // Skip balance calculation for equally split expenses
+      if (expense.splitType === 'equally') {
+        console.log(`  EQUALLY SPLIT - SKIPPING BALANCE CALCULATION`);
+        continue; // Skip to next expense without modifying balances
+      }
+
       for (const split of expense.splits) {
         const userId = split.userId.toString();
 
