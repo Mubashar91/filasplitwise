@@ -759,6 +759,7 @@ exports.getFriendExpensesAndBalance = async (req, res) => {
 
 
 // Get Group Balances - Simplified
+// Get Group Balances - Fixed
 exports.getGroupBalances = async (req, res) => {
   try {
     const { groupId } = req.params;
@@ -778,7 +779,7 @@ exports.getGroupBalances = async (req, res) => {
       });
     }
 
-    // Get all unique user IDs
+    // Get all unique user IDs involved in expenses
     const allUserIds = [...new Set(
       expenses.flatMap(exp => [
         exp.paidBy.toString(),
@@ -786,11 +787,11 @@ exports.getGroupBalances = async (req, res) => {
       ])
     )];
 
-    // Get user details
+    // Get user and friend details
     const users = await User.find({ _id: { $in: allUserIds } });
     const friends = await Friend.find({ _id: { $in: allUserIds } });
 
-    // Initialize balances
+    // Initialize balances dictionary
     const balances = {};
     allUserIds.forEach(id => { balances[id] = 0; });
 
@@ -799,18 +800,42 @@ exports.getGroupBalances = async (req, res) => {
       console.log(`  Split type: ${expense.splitType}`);
       console.log(`  Splits:`, expense.splits);
 
-      // Skip balance calculation for equally split expenses
-      if (expense.splitType === 'equally') {
-        console.log(`  EQUALLY SPLIT - SKIPPING BALANCE CALCULATION`);
-        continue; // Skip to next expense without modifying balances
+      const splitType = (expense.splitType || '').trim().toLowerCase();
+
+      if (splitType === 'equally') {
+        // Calculate owed amounts equally on the fly
+        // const totalMembers = expense.splits.length;
+        // const owedAmount = parseFloat((expense.amount / totalMembers).toFixed(2));
+
+        // for (const split of expense.splits) {
+        //   const userId = split.userId.toString();
+        //   const owed = owedAmount;
+
+        //   const paid = (userId === expense.paidBy.toString()) ? parseFloat(expense.amount) : 0;
+        //   const netChange = parseFloat((paid - owed).toFixed(2));
+        //   balances[userId] += netChange;
+
+        //   console.log(`  ${userId}: paid ${paid}, owed ${owed}, net change ${netChange}, balance now: ${balances[userId]}`);
+        // }
+        continue; // move to next expense
       }
 
+      // For other split types (custom, exact, etc.)
       for (const split of expense.splits) {
         const userId = split.userId.toString();
 
+        let owed = parseFloat(split.amount) || 0;
+
+        // Fix for custom split with missing owed amount
+        if (splitType === 'custom' && owed === 0 && expense.splits.length > 0) {
+          owed = parseFloat((expense.amount / expense.splits.length).toFixed(2));
+          console.log(`  Calculated missing owed for user ${userId}: ${owed}`);
+        }
+
         // Use actualPaid if available, else fallback
-        const paid = split.actualPaid !== undefined ? parseFloat(split.actualPaid) : (userId === expense.paidBy.toString() ? parseFloat(expense.amount) : 0);
-        const owed = parseFloat(split.amount) || 0;
+        const paid = split.actualPaid !== undefined
+          ? parseFloat(split.actualPaid)
+          : (userId === expense.paidBy.toString() ? parseFloat(expense.amount) : 0);
 
         // Net change: what they paid minus what they owed
         const netChange = parseFloat((paid - owed).toFixed(2));
@@ -827,8 +852,8 @@ exports.getGroupBalances = async (req, res) => {
 
       const balance = parseFloat(balances[id].toFixed(2));
       let status = 'settled';
-      if (balance > 0) status = 'owed';
-      else if (balance < 0) status = 'owes';
+      if (balance > 0.01) status = 'owed';
+      else if (balance < -0.01) status = 'owes';
 
       return {
         userId: id,
@@ -856,6 +881,7 @@ exports.getGroupBalances = async (req, res) => {
     });
   }
 };
+
 
 
 // Get All Expenses for a User (both groups and friends)
