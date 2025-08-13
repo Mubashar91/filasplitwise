@@ -1,0 +1,60 @@
+# Node & general
+node_modules/
+**/node_modules/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.local
+
+# Backend (Express/Node)
+backend/node_modules/
+backend/.env
+backend/.env.*
+backend/logs/
+backend/tmp/
+
+# React Native - Android
+SplitWays/android/.gradle/
+SplitWays/android/.idea/
+SplitWays/android/local.properties
+SplitWays/android/captures/
+SplitWays/android/app/build/
+SplitWays/android/build/
+SplitWays/android/app/debug.keystore
+
+# React Native - iOS
+SplitWays/ios/Pods/
+SplitWays/ios/build/
+SplitWays/ios/*.pbxuser
+SplitWays/ios/*.mode1v3
+SplitWays/ios/*.mode2v3
+SplitWays/ios/*.perspectivev3
+SplitWays/ios/*xcuserdata/
+SplitWays/ios/*.xccheckout
+SplitWays/ios/*.moved-aside
+SplitWays/ios/*.xcuserstate
+SplitWays/ios/.DS_Store
+SplitWays/ios/*.swp
+
+# Metro / React Native cache
+SplitWays/.expo/
+SplitWays/.expo-shared/
+SplitWays/.bundle/
+SplitWays/.tmp/
+.expo/
+.expo-shared/
+.bundle/
+.tmp/
+
+# Misc
+*.keystore
+*.jks
+*.iml
+.idea/
+.vscode/

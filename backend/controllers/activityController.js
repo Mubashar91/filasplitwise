@@ -22,6 +22,7 @@ exports.getGroupActivity = async (req, res) => {
     const activities = await Activity.find({ 
       $or: [
         { refId: groupId, type: 'group' },
+        //in is use for Match any document where the field’s value is one of the values in this array.
         { refId: { $in: expenses.map(exp => exp._id) }, type: 'expense' }
       ]
     }).sort({ createdAt: -1 }).limit(50);
