@@ -12,6 +12,11 @@ Thumbs.db
 .env.*
 *.local
 
+# Build outputs
+build/
+dist/
+coverage/
+
 # Backend (Express/Node)
 backend/node_modules/
 backend/.env
@@ -27,6 +32,7 @@ SplitWays/android/captures/
 SplitWays/android/app/build/
 SplitWays/android/build/
 SplitWays/android/app/debug.keystore
+SplitWays/android/app/release/
 
 # React Native - iOS
 SplitWays/ios/Pods/
@@ -51,6 +57,9 @@ SplitWays/.tmp/
 .expo-shared/
 .bundle/
 .tmp/
+
+# CocoaPods artifacts
+SplitWays/ios/Podfile.lock
 
 # Misc
 *.keystore

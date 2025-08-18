@@ -7,4 +7,4 @@ dotenv.config();
 connectDb();
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, '0.0.0.0', () => console.log(`🚀 Server running on http://192.168.1.107:${PORT}`));
+app.listen(PORT, '0.0.0.0', () => console.log(`🚀 Server running on http://10.209.58.27:${PORT}`));
